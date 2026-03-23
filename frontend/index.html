@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agentic Document Extraction</title>
+  <link rel="stylesheet" href="/frontend/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>He thong Agentic Document Extraction</h1>
+    <div class="card">
+      <div class="row">
+        <input type="file" id="fileInput" accept=".pdf,image/png,image/jpeg,image/jpg,image/webp" />
+        <button id="uploadBtn">Upload</button>
+        <button id="processBtn" disabled>Process</button>
+        <span class="label" id="docIdLabel">document_id: -</span>
+      </div>
+      <p>Trang thai: <span id="status" class="status">cho upload</span></p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Preview + Bounding Boxes</h3>
+        <canvas id="canvas" width="900" height="1200"></canvas>
+      </div>
+      <div>
+        <div class="card">
+          <h3>Markdown</h3>
+          <pre id="markdown">Chua co du lieu.</pre>
+        </div>
+        <div class="card">
+          <h3>JSON</h3>
+          <pre id="json">Chua co du lieu.</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/frontend/app.js"></script>
+</body>
+</html>

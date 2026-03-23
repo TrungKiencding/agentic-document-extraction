@@ -1,0 +1,32 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/docker/Dockerfile.api
+    container_name: agentic_doc_api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./backend/data:/app/data
+    depends_on:
+      - redis
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/docker/Dockerfile.worker
+    container_name: agentic_doc_worker
+    env_file:
+      - .env
+    volumes:
+      - ./backend/data:/app/data
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    container_name: agentic_doc_redis
+    ports:
+      - "6379:6379"

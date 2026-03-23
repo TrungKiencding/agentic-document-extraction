@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agentic Document Extraction</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f5f6fa; margin: 0; padding: 24px; color: #1e1e1e; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    .grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; }
+    button { background: #2563eb; color: white; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto; max-height: 360px; }
+    .status { font-weight: bold; color: #0f766e; }
+    canvas { border: 1px solid #e5e7eb; width: 100%; border-radius: 8px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .label { font-size: 12px; color: #334155; padding: 2px 8px; border-radius: 99px; background: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>He thong Agentic Document Extraction</h1>
+    <div class="card">
+      <div class="row">
+        <input type="file" id="fileInput" accept=".pdf,image/png,image/jpeg,image/jpg,image/webp" />
+        <button id="uploadBtn">Upload</button>
+        <button id="processBtn" disabled>Process</button>
+        <span class="label" id="docIdLabel">document_id: -</span>
+      </div>
+      <p>Trang thai: <span id="status" class="status">cho upload</span></p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Preview + Bounding Boxes</h3>
+        <canvas id="canvas" width="900" height="1200"></canvas>
+      </div>
+      <div>
+        <div class="card">
+          <h3>Markdown</h3>
+          <pre id="markdown">Chua co du lieu.</pre>
+        </div>
+        <div class="card">
+          <h3>JSON</h3>
+          <pre id="json">Chua co du lieu.</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = "/api/v1";
+    let documentId = null;
+    let pollTimer = null;
+
+    const fileInput = document.getElementById("fileInput");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const processBtn = document.getElementById("processBtn");
+    const statusEl = document.getElementById("status");
+    const markdownEl = document.getElementById("markdown");
+    const jsonEl = document.getElementById("json");
+    const docIdLabel = document.getElementById("docIdLabel");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    uploadBtn.onclick = async () => {
+      if (!fileInput.files.length) return alert("Vui long chon file.");
+      const form = new FormData();
+      form.append("file", fileInput.files[0]);
+      statusEl.textContent = "dang upload...";
+      const res = await fetch(`${api}/upload`, { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.detail || "Upload that bai";
+        return;
+      }
+      documentId = data.document_id;
+      docIdLabel.textContent = `document_id: ${documentId}`;
+      statusEl.textContent = "upload thanh cong";
+      processBtn.disabled = false;
+    };
+
+    processBtn.onclick = async () => {
+      if (!documentId) return;
+      statusEl.textContent = "dang queue pipeline...";
+      await fetch(`${api}/process/${documentId}`, { method: "POST" });
+      startPolling();
+    };
+
+    function startPolling() {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        const res = await fetch(`${api}/status/${documentId}`);
+        const data = await res.json();
+        statusEl.textContent = `${data.status} / step: ${data.current_step || "-"}`;
+        if (data.status === "completed" || data.status === "failed") {
+          clearInterval(pollTimer);
+          await loadResult();
+          await drawOverlay();
+        }
+      }, 2000);
+    }
+
+    async function loadResult() {
+      const res = await fetch(`${api}/result/${documentId}`);
+      const data = await res.json();
+      markdownEl.textContent = data.markdown || "Khong co markdown";
+      jsonEl.textContent = JSON.stringify(data.data || {}, null, 2);
+    }
+
+    async function drawOverlay() {
+      const res = await fetch(`${api}/visualize/${documentId}`);
+      const data = await res.json();
+      if (!data.pages || !data.pages.length) return;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = data.pages[0];
+      img.onload = () => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        ctx.lineWidth = 2;
+        data.overlays.filter(o => o.page === 1).forEach(o => {
+          const b = o.bbox || [];
+          if (b.length < 4) return;
+          ctx.strokeStyle = colorByCategory(o.category);
+          ctx.strokeRect(
+            b[0].x,
+            b[0].y,
+            Math.max(1, b[1].x - b[0].x),
+            Math.max(1, b[2].y - b[1].y)
+          );
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.fillText(o.category, b[0].x + 2, Math.max(10, b[0].y - 4));
+        });
+      };
+    }
+
+    function colorByCategory(category) {
+      const map = {
+        logo: "#e11d48",
+        header: "#2563eb",
+        paragraph: "#16a34a",
+        table: "#f59e0b",
+        signature: "#7c3aed"
+      };
+      return map[category] || "#0f172a";
+    }
+  </script>
+</body>
+</html>
